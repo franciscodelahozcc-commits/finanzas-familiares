@@ -1,0 +1,297 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finanzas Familiares</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --navy:#17243a; --blue:#315be8; --bg:#f3f5f9;
+      --green:#16865b; --red:#d84b55; --muted:#778196;
+      --card:#fff; --border:#e6eaf0;
+    }
+    * { box-sizing:border-box }
+    body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:var(--navy) }
+    header { background:var(--navy); color:white; padding:20px 5%; display:flex; justify-content:space-between; align-items:center; gap:12px }
+    header h1 { font-size:21px; margin:0 }
+    header small { color:#c5cede }
+    main { max-width:1100px; margin:28px auto; padding:0 18px }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:15px; padding:20px; margin-bottom:18px; box-shadow:0 4px 16px #17243a08 }
+    .login { max-width:420px; margin:65px auto }
+    h2 { font-size:18px; margin:0 0 16px }
+    h3 { font-size:14px; color:var(--muted); margin:0 0 8px }
+    input,select,button { width:100%; padding:12px; border-radius:9px; border:1px solid var(--border); font-size:14px; margin:6px 0 12px }
+    button { background:var(--blue); color:white; border:0; font-weight:bold; cursor:pointer }
+    button.secondary { background:#eaf0ff; color:var(--blue) }
+    button.logout { width:auto; padding:9px 14px; background:#ffffff20; margin:0 }
+    .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px }
+    .amount { font-size:23px; font-weight:bold; overflow-wrap:anywhere }
+    .green { color:var(--green) } .red { color:var(--red) }
+    .muted { color:var(--muted); font-size:13px }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:18px }
+    .transaction { display:flex; justify-content:space-between; gap:12px; border-bottom:1px solid var(--border); padding:12px 0; font-size:14px }
+    .transaction:last-child { border:0 }
+    .hidden { display:none!important }
+    #message { font-size:13px; color:var(--red); min-height:18px }
+    @media(max-width:700px) {
+      .grid { grid-template-columns:1fr 1fr }
+      .two { grid-template-columns:1fr }
+      header { padding:16px; }
+      header h1 { font-size:18px }
+      main { margin:18px auto }
+      .amount { font-size:19px }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🏡 Finanzas Familiares</h1>
+    <small>Control financiero del hogar</small>
+  </div>
+  <button id="logout" class="logout hidden" onclick="signOut()">Cerrar sesión</button>
+</header>
+
+<main>
+  <section id="login" class="card login">
+    <h2>Bienvenido</h2>
+    <p class="muted">Ingresa con tu cuenta familiar.</p>
+    <form id="loginForm">
+      <label>Correo electrónico</label>
+      <input id="email" type="email" required placeholder="Tu correo">
+      <label>Contraseña</label>
+      <input id="password" type="password" required placeholder="Tu contraseña">
+      <button type="submit">Ingresar</button>
+    </form>
+    <div id="message"></div>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="card">
+      <h2>Resumen del mes</h2>
+      <p class="muted" id="welcome"></p>
+      <div class="grid">
+        <div><h3>Ingresos</h3><div class="amount green" id="income">$0</div></div>
+        <div><h3>Gastos</h3><div class="amount red" id="expenses">$0</div></div>
+        <div><h3>Disponible</h3><div class="amount" id="balance">$0</div></div>
+        <div><h3>Movimientos</h3><div class="amount" id="count">0</div></div>
+      </div>
+    </div>
+
+    <div class="two">
+      <section class="card">
+        <h2>Registrar movimiento</h2>
+        <form id="transactionForm">
+          <label>Tipo de movimiento</label>
+          <select id="type" required>
+            <option value="expense">Gasto</option>
+            <option value="income">Ingreso</option>
+          </select>
+          <label>Monto ($ CLP)</label>
+          <input id="amount" type="number" min="1" step="1" required placeholder="Ej. 25000">
+          <label>Categoría</label>
+          <select id="category" required></select>
+          <label>¿A quién corresponde?</label>
+          <select id="owner" required></select>
+          <label>Descripción</label>
+          <input id="description" maxlength="180" placeholder="Ej. Compra supermercado">
+          <label>Fecha</label>
+          <input id="date" type="date" required>
+          <button type="submit">Guardar movimiento</button>
+          <div id="formMessage" class="muted"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Fondos familiares</h2>
+        <div id="funds"><p class="muted">Cargando fondos...</p></div>
+        <p class="muted">Los saldos se mostrarán según los datos registrados en la cuenta familiar.</p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Últimos movimientos del mes</h2>
+      <div id="transactions"><p class="muted">Cargando movimientos...</p></div>
+    </section>
+  </section>
+</main>
+
+<script>
+const SUPABASE_URL = "NEXT_PUBLIC_SUPABASE_URL=https://wpqgprgstaubuxzyxojt.supabase.co";
+const SUPABASE_KEY = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_5lGOLKDBrPaF0HqwSOOG9g_WhwG8NB6";
+
+const FAMILY_ID = "59736945-5fb9-4b95-a878-ab8c684ad50b";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let member = null;
+let members = [];
+let categories = [];
+
+const $ = id => document.getElementById(id);
+const money = n => new Intl.NumberFormat("es-CL", {
+  style:"currency", currency:"CLP", maximumFractionDigits:0
+}).format(Number(n || 0));
+
+function showMessage(id, msg) { $(id).textContent = msg; }
+
+$("date").value = new Date().toISOString().slice(0,10);
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  showMessage("message","Ingresando...");
+  const {data,error} = await db.auth.signInWithPassword({
+    email:$("email").value.trim(),
+    password:$("password").value
+  });
+  if(error) return showMessage("message",error.message);
+  await startApp(data.user);
+});
+
+async function startApp(user) {
+  currentUser = user;
+  const {data:myMember,error} = await db.from("family_members")
+    .select("*").eq("family_id",FAMILY_ID).eq("user_id",user.id).maybeSingle();
+
+  if(error || !myMember) {
+    await db.auth.signOut();
+    $("app").classList.add("hidden");
+    $("login").classList.remove("hidden");
+    return showMessage("message","No se encontró tu acceso a esta familia. Revisa family_members y sus políticas de acceso.");
+  }
+
+  member = myMember;
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("logout").classList.remove("hidden");
+  $("welcome").textContent = "Sesión iniciada: " + (member.display_name || user.email);
+
+  await loadData();
+}
+
+async function loadData() {
+  const [memberResult,categoryResult,fundResult,transactionResult] = await Promise.all([
+    db.from("family_members").select("*").eq("family_id",FAMILY_ID),
+    db.from("categories").select("*").eq("family_id",FAMILY_ID).order("name"),
+    db.from("funds").select("*").eq("family_id",FAMILY_ID).order("name"),
+    db.from("transactions").select("*").eq("family_id",FAMILY_ID).order("transaction_date",{ascending:false}).limit(200)
+  ]);
+
+  const error = memberResult.error || categoryResult.error || fundResult.error || transactionResult.error;
+  if(error) {
+    showMessage("formMessage","No se pudieron cargar los datos: " + error.message);
+    return;
+  }
+
+  members = memberResult.data || [];
+  categories = categoryResult.data || [];
+  renderSelectors();
+  renderFunds(fundResult.data || []);
+  renderTransactions(transactionResult.data || []);
+}
+
+function renderSelectors() {
+  const type = $("type").value;
+  const filtered = categories.filter(c => c.category_type === type);
+  $("category").innerHTML = filtered.map(c =>
+    `<option value="${c.id}">${escapeHtml(c.name)}</option>`
+  ).join("");
+  $("owner").innerHTML = members.map(m =>
+    `<option value="${m.user_id}">${escapeHtml(m.display_name || "Integrante")}</option>`
+  ).join("");
+  if(member) $("owner").value = member.user_id;
+}
+
+$("type").addEventListener("change",renderSelectors);
+
+function renderFunds(funds) {
+  $("funds").innerHTML = funds.length ? funds.map(f => `
+    <div class="transaction">
+      <div><strong>${escapeHtml(f.name)}</strong><div class="muted">${f.fund_type === "emergency" ? "Emergencia" : "Ahorro familiar"}</div></div>
+      <strong>${money(f.current_amount)}</strong>
+    </div>`).join("") : '<p class="muted">Todavía no hay fondos registrados.</p>';
+}
+
+function renderTransactions(rows) {
+  const now = new Date();
+  const month = now.toISOString().slice(0,7);
+  const current = rows.filter(t => String(t.transaction_date).slice(0,7) === month);
+  const inc = current.filter(t => t.transaction_type === "income").reduce((s,t)=>s+Number(t.amount),0);
+  const exp = current.filter(t => t.transaction_type === "expense").reduce((s,t)=>s+Number(t.amount),0);
+
+  $("income").textContent = money(inc);
+  $("expenses").textContent = money(exp);
+  $("balance").textContent = money(inc-exp);
+  $("count").textContent = current.length;
+
+  $("transactions").innerHTML = rows.length ? rows.map(t => {
+    const cat = categories.find(c => c.id === t.category_id);
+    const owner = members.find(m => m.user_id === t.owner_user_id);
+    const isIncome = t.transaction_type === "income";
+    return `<div class="transaction">
+      <div>
+        <strong>${escapeHtml(t.description || (cat ? cat.name : "Movimiento"))}</strong>
+        <div class="muted">${escapeHtml(cat ? cat.name : "Sin categoría")} · ${escapeHtml(owner ? owner.display_name : "Integrante")} · ${escapeHtml(t.transaction_date)}</div>
+      </div>
+      <strong class="${isIncome ? "green":"red"}">${isIncome?"+":"−"}${money(t.amount)}</strong>
+    </div>`;
+  }).join("") : '<p class="muted">Aún no hay movimientos registrados. ¡Comencemos!</p>';
+}
+
+$("transactionForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const button = e.submitter;
+  button.disabled = true;
+  showMessage("formMessage","Guardando movimiento...");
+
+  const payload = {
+    family_id:FAMILY_ID,
+    category_id:$("category").value,
+    transaction_type:$("type").value,
+    amount:Number($("amount").value),
+    description:$("description").value.trim(),
+    transaction_date:$("date").value,
+    owner_user_id:$("owner").value,
+    created_by:currentUser.id
+  };
+
+  const {error} = await db.from("transactions").insert(payload);
+  button.disabled = false;
+
+  if(error) {
+    showMessage("formMessage","No se pudo guardar: " + error.message);
+    return;
+  }
+
+  $("amount").value = "";
+  $("description").value = "";
+  showMessage("formMessage","Movimiento guardado correctamente.");
+  await loadData();
+});
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+async function signOut() {
+  await db.auth.signOut();
+  currentUser = null;
+  member = null;
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("logout").classList.add("hidden");
+  $("password").value = "";
+  showMessage("message","Sesión cerrada.");
+}
+
+(async()=>{
+  const {data} = await db.auth.getSession();
+  if(data.session) await startApp(data.session.user);
+})();
+</script>
+</body>
+</html>
